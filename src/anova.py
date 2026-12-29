@@ -5,31 +5,48 @@ Usage: python anova.py --name pbmc_s0
 import argparse, os, sys, json, glob, itertools
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
-from common import RES, dataset_dir, levels_for, FACTORS, NORMS, NORM_CLASS, apply_quick
+from common import RES, dataset_dir, levels_for, FACTORS, NORMS, NORM_CLASS, apply_quick, apply_smoke, active_factors, factor_array
 
 ap = argparse.ArgumentParser(); ap.add_argument("--name", required=True); ap.add_argument("--quick", action="store_true")
+ap.add_argument("--smoke", action="store_true")
 ap.add_argument("--extra_batch", default=None, help="merge claims_<extra> lattice as an additional batch level")
 a = ap.parse_args()
-SUF = "_quick" if a.quick else ("_" + a.extra_batch if a.extra_batch else "")
+SUF = "_smoke" if a.smoke else ("_quick" if a.quick else ("_" + a.extra_batch if a.extra_batch else ""))
 rdir = os.path.join(RES, a.name); meta = json.load(open(os.path.join(dataset_dir(a.name), "meta.json")))
 lv = levels_for(meta)
 if a.quick: lv = apply_quick(lv)
+if a.smoke: lv = apply_smoke(lv)
 if a.extra_batch:
     lv["batch"] = lv["batch"] + [a.extra_batch]
     files = sorted(glob.glob(os.path.join(rdir, "claims", "claims_*.npz"))) + sorted(glob.glob(os.path.join(rdir, "claims_" + a.extra_batch, "claims_*.npz")))
 else:
     files = sorted(glob.glob(os.path.join(rdir, "claims" + SUF, "claims_*.npz")))
 Z = [np.load(f, allow_pickle=True) for f in files]
-def cat(key): return np.concatenate([z[key] for z in Z])
+def cat(key):
+    if key == "cluster":
+        return np.concatenate([factor_array(z, "cluster", len(z["nhvg"]), "leiden") for z in Z])
+    return np.concatenate([z[key] for z in Z])
+cluster_vals = cat("cluster")
+FACTORS = active_factors(cluster_vals)
+if "cluster" in FACTORS:
+    lv["cluster"] = sorted(set(cluster_vals.astype(str)))
 design = pd.DataFrame({f: cat(f) for f in FACTORS})
 shape = tuple(len(lv[f]) for f in FACTORS)
-idx = np.stack([pd.Index(lv[f]).get_indexer(design[f].astype(type(lv[f][0]))) for f in FACTORS], 1)
+def _level_index(factor, series):
+    levels = lv[factor]
+    if factor in ("norm", "batch", "cluster"):
+        return pd.Index([str(x) for x in levels]).get_indexer(series.astype(str))
+    if factor == "res":
+        return pd.Index(np.asarray(levels, dtype=float)).get_indexer(series.astype(float))
+    return pd.Index(levels).get_indexer(series.astype(type(levels[0])))
+idx = np.stack([_level_index(f, design[f]) for f in FACTORS], 1)
 assert (idx >= 0).all(), "design levels mismatch"
 flat = np.ravel_multi_index(idx.T, shape)
 assert len(np.unique(flat)) == np.prod(shape), f"incomplete lattice: {len(np.unique(flat))} of {np.prod(shape)}"
 order = np.argsort(flat)
 z0 = Z[0]; set_names = list(z0["set_names"]); vnorms = list(z0["vnorms"])
 pair_gene, pair_set, pair_truth = z0["pair_gene"], z0["pair_set"], z0["pair_truth"]
+nF = len(FACTORS)
 
 def grid(arr):  # arr: pipelines x ... -> factor grid x ...
     arr = arr[order]
@@ -54,14 +71,15 @@ def sobol(Y, names):
 
 n_cl = grid(cat("n_clusters").astype(float)); ari = grid(cat("ari")); nmi = grid(cat("nmi"))
 jac = grid(cat("jaccard")); _m = cat("marker_auc"); _m[~np.isfinite(_m)] = np.nan; mauc = grid(_m); dprec = grid(cat("disc_prec"))
-S = n_cl.shape[6]
+S = n_cl.shape[nF]
 norm_ax = FACTORS.index("norm")
 # natural marker claim: value normalization == pipeline normalization
 vpos = [vnorms.index(n) for n in lv["norm"]]
 def natural(X):  # X grid (... , S, V, C) -> (..., S, C)
-    out = np.empty(X.shape[:7] + X.shape[8:], X.dtype)
+    lead = nF + 1  # factors + seed
+    out = np.empty(X.shape[:lead] + X.shape[lead + 1:], X.dtype)
     for ni, vi in enumerate(vpos):
-        sl = [slice(None)] * 7; sl[norm_ax] = ni
+        sl = [slice(None)] * lead; sl[norm_ax] = ni
         out[tuple(sl)] = X[tuple(sl) + (vi,)]
     return out
 mauc_nat = np.nan_to_num(natural(mauc), nan=0.5); dprec_nat = natural(dprec)
@@ -78,7 +96,7 @@ VARIANTS["defensible"] = {"k": [x for x in lv["k"] if x <= 50], "res": [x for x 
                           "nhvg": [x for x in lv["nhvg"] if 1000 <= x <= 4000]}
 def subgrid(Y, spec):
     for f, keep in spec.items():
-        ax = FACTORS.index(f); ii = [lv[f].index(x) for x in keep]
+        ax = FACTORS.index(f); ii = [list(lv[f]).index(x) for x in keep]
         Y = np.take(Y, ii, axis=ax)
     return Y
 
@@ -113,7 +131,7 @@ vsel = [vnorms.index(n) for n in lattice_norms]
 med = []
 ext_names = FACTORS + ["vnorm"]
 for i in range(len(pair_gene)):
-    Y = np.nan_to_num(mauc[..., i], nan=0.5).mean(axis=6)[..., vsel]   # factors..., V(lattice norms)
+    Y = np.nan_to_num(mauc[..., i], nan=0.5).mean(axis=nF)[..., vsel]   # factors..., V(lattice norms)
     out = sobol(Y, ext_names)
     if out is None: continue
     V, res, pw = out

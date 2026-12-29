@@ -9,36 +9,46 @@ Usage: python design_bench.py --name sim_d2 --cE 30 --cG 6 --cL 1.5
 import argparse, os, sys, json, glob, itertools, time
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
-from common import RES, dataset_dir, levels_for, FACTORS, apply_quick
+from common import RES, dataset_dir, levels_for, FACTORS, apply_quick, apply_smoke, active_factors, factor_array
 
 ap = argparse.ArgumentParser(); ap.add_argument("--name", required=True)
 ap.add_argument("--cE", type=float, default=30.0); ap.add_argument("--cG", type=float, default=6.0)
 ap.add_argument("--cL", type=float, default=1.5); ap.add_argument("--reps", type=int, default=20)
 ap.add_argument("--fracs", default="0.01,0.02,0.05,0.1,0.2"); ap.add_argument("--max_claims", type=int, default=60)
 ap.add_argument("--gp", action="store_true"); ap.add_argument("--quick", action="store_true")
+ap.add_argument("--smoke", action="store_true")
 ap.add_argument("--only_pf", action="store_true", help="only pick-freeze estimators (jansen, jansen_cv)")
 a = ap.parse_args()
 rng = np.random.default_rng(0)
 rdir = os.path.join(RES, a.name); meta = json.load(open(os.path.join(dataset_dir(a.name), "meta.json")))
 lv = levels_for(meta)
-SUF = "_quick" if a.quick else ""
+SUF = "_smoke" if a.smoke else ("_quick" if a.quick else "")
 if a.quick: lv = apply_quick(lv)
+if a.smoke: lv = apply_smoke(lv)
 Z = [np.load(f, allow_pickle=True) for f in sorted(glob.glob(os.path.join(rdir, "claims" + SUF, "claims_*.npz")))]
-cat = lambda k: np.concatenate([z[k] for z in Z])
+def cat(k):
+    if k == "cluster":
+        return np.concatenate([factor_array(z, "cluster", len(z["nhvg"]), "leiden") for z in Z])
+    return np.concatenate([z[k] for z in Z])
+FACTORS = active_factors(cat("cluster"))
+if "cluster" in FACTORS:
+    lv["cluster"] = sorted(set(cat("cluster").astype(str)))
 design = pd.DataFrame({f: cat(f) for f in FACTORS})
 shape = tuple(len(lv[f]) for f in FACTORS)
-idx = np.stack([pd.Index(lv[f]).get_indexer(design[f].astype(type(lv[f][0]))) for f in FACTORS], 1)
+idx = np.stack([pd.Index([str(x) for x in lv[f]]).get_indexer(design[f].astype(str)) if f in ("norm", "batch", "cluster")
+                else pd.Index(np.asarray(lv[f], dtype=float)).get_indexer(design[f].astype(float)) for f in FACTORS], 1)
 order = np.argsort(np.ravel_multi_index(idx.T, shape))
 grid = lambda arr: arr[order].reshape(shape + arr.shape[1:])
 vnorms = list(Z[0]["vnorms"]); vsel = [vnorms.index(n) for n in lv["norm"]]
 norm_ax = FACTORS.index("norm")
+seed_ax = len(FACTORS)
 
 claims = {}
 claims["n_clusters"] = ("partition", grid(cat("n_clusters").astype(float)).mean(-1), None)
 claims["ari"] = ("partition", grid(cat("ari")).mean(-1), None)
-jac = grid(cat("jaccard")).mean(6)
+jac = grid(cat("jaccard")).mean(seed_ax)
 for i, s in enumerate(Z[0]["set_names"]): claims[f"recover:{s}"] = ("recovery", jac[..., i], None)
-mauc = np.nan_to_num(grid(cat("marker_auc")), nan=0.5).mean(6)[..., vsel, :]   # factors x V x C
+mauc = np.nan_to_num(grid(cat("marker_auc")), nan=0.5).mean(seed_ax)[..., vsel, :]   # factors x V x C
 pg, ps = Z[0]["pair_gene"], Z[0]["pair_set"]
 mi = rng.permutation(len(pg))[:a.max_claims]
 for i in mi:

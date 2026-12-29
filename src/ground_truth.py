@@ -7,16 +7,20 @@ import numpy as np, pandas as pd
 from scipy.stats import beta
 from sklearn.metrics import roc_auc_score
 sys.path.insert(0, os.path.dirname(__file__))
-from common import RES, dataset_dir, FACTORS
+from common import RES, dataset_dir, FACTORS, factor_array, apply_smoke
 
 ap = argparse.ArgumentParser(); ap.add_argument("--name", required=True); ap.add_argument("--tau", type=float, default=0.7); ap.add_argument("--quick", action="store_true")
+ap.add_argument("--smoke", action="store_true")
 a = ap.parse_args(); rng = np.random.default_rng(0)
 rdir = os.path.join(RES, a.name); meta = json.load(open(os.path.join(dataset_dir(a.name), "meta.json")))
-SUF = "_quick" if a.quick else ""
+def lv_batch(meta):
+    return "none" if meta.get("n_batches", 1) < 2 else "harmony"
+SUF = "_smoke" if a.smoke else ("_quick" if a.quick else "")
 Z = [np.load(f, allow_pickle=True) for f in sorted(glob.glob(os.path.join(rdir, "claims" + SUF, "claims_*.npz")))]
 z0 = Z[0]; vn = list(z0["vnorms"]); set_names = list(z0["set_names"]); pg = z0["panel_genes"].astype(str)
 cat = lambda k: np.concatenate([z[k] for z in Z])
 D = pd.DataFrame({f: cat(f) for f in FACTORS})
+D["cluster"] = np.concatenate([factor_array(z, "cluster", len(z["nhvg"]), "leiden") for z in Z])
 P = len(D)
 vi_nat = np.array([vn.index(n) for n in D.norm])
 rec = cat("disc_prec")                     # P x S x V x sets (recall@50 of known-true markers)
@@ -25,9 +29,13 @@ nat_rec = np.nanmean(rec[np.arange(P), :, vi_nat][:, :, has_truth], axis=(1, 2))
 out = {"n_pipelines": int(P)}
 
 # default scanpy-like pipeline
-dflt = dict(nhvg=2000, norm="log1p_cp10k", ncomp=30, batch=("harmony" if meta["n_batches"] > 1 else "none"), k=15, res=0.8)
+dflt = dict(nhvg=2000, norm="log1p_cp10k", ncomp=30, batch=("harmony" if meta["n_batches"] > 1 else "none"), k=15, res=0.8, cluster="leiden")
+if a.smoke:
+    dflt = dict(nhvg=400, norm="log1p_cp10k", ncomp=10, batch=lv_batch(meta), k=10, res=0.6, cluster="leiden")
 m = np.ones(P, bool)
-for f, v in dflt.items(): m &= (D[f].astype(str).values == str(v))
+for f, v in dflt.items():
+    if f in D.columns:
+        m &= (D[f].astype(str).values == str(v))
 out["default_pipeline_recall50"] = float(nat_rec[m][0]) if m.any() else None
 out["single_pipeline_recall50"] = dict(median=float(np.median(nat_rec)), q10=float(np.quantile(nat_rec, .1)),
                                        q90=float(np.quantile(nat_rec, .9)), best=float(nat_rec.max()))

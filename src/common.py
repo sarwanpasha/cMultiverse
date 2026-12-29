@@ -27,19 +27,67 @@ DEFAULT_LEVELS = {
 }
 VALUE_NORMS = NORMS + ["pearson_zt"]  # pearson_zt: Pearson residuals with zero counts tied (theory-derived fix)
 FACTORS = ["nhvg", "norm", "ncomp", "batch", "k", "res"]
+BASE_FACTORS = list(FACTORS)
 LEIDEN_SEEDS = [0, 1]
+CLUSTER_ALGOS_DEFAULT = ["leiden"]
+CLUSTER_ALGOS_EXTENDED = ["leiden", "louvain"]
+DE_METHODS_DEFAULT = ["welch"]
+DE_METHODS_EXTENDED = ["welch", "deseq2", "edger", "wilcoxon"]
+REF_CLUSTER = "leiden"
+REF_DE = "welch"
+CLUSTER_SEEDS = LEIDEN_SEEDS
 
 
-def levels_for(meta):
+def levels_for(meta, cluster=None):
     lv = {f: list(v) for f, v in DEFAULT_LEVELS.items()}
     if meta.get("n_batches", 0) < 2:
         lv["batch"] = ["none", "regress_covariates"]
+    if cluster:
+        lv["cluster"] = list(cluster)
     return lv
 
 
 def apply_quick(lv):
     lv.update(ncomp=[10, 30], k=[15, 50], res=[0.5, 1.2], batch=lv["batch"][:2])
     return lv
+
+
+def apply_smoke(lv):
+    """Tiny factorial used only by the end-to-end smoke test."""
+    lv.update(nhvg=[200, 400], norm=["log1p_cp10k", "pearson"], ncomp=[5, 10],
+              k=[10], res=[0.6, 1.0], batch=lv["batch"][:1])
+    return lv
+
+
+def parse_csv_list(value, default):
+    if value is None or str(value).strip() == "":
+        return list(default)
+    return [x.strip() for x in str(value).split(",") if x.strip()]
+
+
+def factor_array(z, name, n, fill):
+    """Read a lattice factor column, filling a constant when older caches omit it."""
+    files = getattr(z, "files", None)
+    if files is not None and name in files:
+        return np.asarray(z[name])
+    if isinstance(z, dict) and name in z:
+        return np.asarray(z[name])
+    return np.array([fill] * n)
+
+
+def active_factors(cluster_values=None, de_values=None, include_de=False):
+    """Factor list for ANOVA. A one-level cluster or DE axis is omitted so the
+    original 6-factor lattice stays identical to the published design."""
+    fac = list(BASE_FACTORS)
+    if cluster_values is not None and len(set(np.asarray(cluster_values).astype(str))) > 1:
+        fac.append("cluster")
+    if include_de and de_values is not None and len(set(np.asarray(de_values).astype(str))) > 1:
+        fac.append("de_method")
+    return fac
+
+
+def lattice_task_count(lv):
+    return len(lv["nhvg"]) * len(lv["norm"])
 
 
 def dataset_dir(name):
