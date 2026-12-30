@@ -116,8 +116,15 @@ df.to_csv(os.path.join(od, "claims_table.csv.gz"), index=False)
 np.save(os.path.join(od, "sample_jaccard.npy"), jacs)
 # per-pipeline claim values for the held-out population (certification benchmark)
 np.save(os.path.join(od, "pop_auc.npy"), aucs.reshape(aucs.shape[0], -1)[:, keep].astype(np.float16))
-strat = pd.DataFrame([dict(zip(["nhvg", "norm", "ncomp", "batch", "k", "res"],
-        [TASKS[allrows[p][0]][f][allrows[p][1]] for f in ["nhvg", "norm", "ncomp", "batch", "k", "res"]])) for p in pick[8:]])
+def _task_factor(t, f, ri):
+    if f in t:
+        return t[f][ri]
+    return "leiden" if f == "cluster" else None
+strat_cols = ["nhvg", "norm", "ncomp", "batch", "k", "res"]
+if any("cluster" in t and len(set(np.asarray(t["cluster"]).astype(str))) > 1 for t in TASKS):
+    strat_cols.append("cluster")
+strat = pd.DataFrame([dict(zip(strat_cols,
+        [_task_factor(TASKS[allrows[p][0]], f, allrows[p][1]) for f in strat_cols])) for p in pick[8:]])
 strat.to_csv(os.path.join(od, "pop_pipelines.csv"), index=False)
 ref_claims = df[df.auc_L >= a.tau]
 print(json.dumps(dict(n_rows=len(df), n_ref_claims=len(ref_claims), n_clusters=len(C),

@@ -14,3 +14,5 @@ cellxgene-census
 tiledbsoma
 matplotlib
 joblib
+pydeseq2
+networkx

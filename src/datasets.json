@@ -1,0 +1,28 @@
+{
+  "census_version": "2025-01-30",
+  "notes": "The manuscript lists 18 datasets but the repository did not record every CELLxGENE dataset id. These ids are the public deposits that match the paper's sources and cell counts. Override a dataset_id in this file if the original run used a different CELLxGENE object.",
+  "datasets": [
+    {"name": "sim_r1", "kind": "sim", "depth_ratio": 1.0, "seed": 0, "n_cells": 10000},
+    {"name": "sim_r2", "kind": "sim", "depth_ratio": 2.0, "seed": 0, "n_cells": 10000},
+    {"name": "sim_r2b", "kind": "sim", "depth_ratio": 2.0, "seed": 1, "n_cells": 10000},
+    {"name": "sim_r4", "kind": "sim", "depth_ratio": 4.0, "seed": 0, "n_cells": 10000},
+    {"name": "sim_r4b", "kind": "sim", "depth_ratio": 4.0, "seed": 1, "n_cells": 10000},
+
+    {"name": "pbmc_s0", "kind": "census", "dataset_id": "c7775e88-49bf-4ba2-a03b-93f00447c958", "which": "pbmc", "seed": 0, "n_donors": 20, "per_donor": 500, "keep_disease": ["normal"], "source": "Stephenson et al. 2021, CZ CELLxGENE, healthy donors"},
+    {"name": "pbmc_s1", "kind": "census", "dataset_id": "c7775e88-49bf-4ba2-a03b-93f00447c958", "which": "pbmc", "seed": 1, "n_donors": 20, "per_donor": 500, "keep_disease": ["normal"], "source": "Stephenson et al. 2021, healthy donors, seed 1"},
+    {"name": "pbmc_s2", "kind": "census", "dataset_id": "c7775e88-49bf-4ba2-a03b-93f00447c958", "which": "pbmc", "seed": 2, "n_donors": 20, "per_donor": 500, "keep_disease": ["normal"], "source": "Stephenson et al. 2021, healthy donors, seed 2"},
+    {"name": "pbmc_5k", "kind": "census", "dataset_id": "c7775e88-49bf-4ba2-a03b-93f00447c958", "which": "pbmc", "seed": 0, "n_donors": 10, "per_donor": 500, "keep_disease": ["normal"], "source": "Stephenson et al. 2021, 5,000-cell subsample"},
+    {"name": "pbmc_25k", "kind": "census", "dataset_id": "c7775e88-49bf-4ba2-a03b-93f00447c958", "which": "pbmc", "seed": 0, "n_donors": 20, "per_donor": 1250, "keep_disease": ["normal"], "source": "Stephenson et al. 2021, 25,000-cell subsample"},
+
+    {"name": "hlca", "kind": "census", "dataset_id": "066943a2-fdac-4b29-b348-40cede398e4e", "which": "hlca", "seed": 0, "n_donors": 20, "per_donor": 500, "keep_disease": ["normal"], "source": "Sikkema et al. 2023 HLCA core"},
+
+    {"name": "cite_pbmc10k", "kind": "cite", "source": "10x Genomics pbmc_10k_protein_v3"},
+    {"name": "cite_hao", "kind": "hao", "per_donor": 1250, "seed": 0, "source": "Hao et al. 2021 GSE164378 3P"},
+
+    {"name": "covid_20", "kind": "census", "dataset_id": "c7775e88-49bf-4ba2-a03b-93f00447c958", "which": "pbmc", "seed": 0, "n_donors": 20, "per_donor": 500, "balance": "COVID-19|normal", "keep_disease": ["COVID-19", "normal"], "disease": true, "source": "Stephenson et al. 2021, 10+10 donors"},
+    {"name": "covid_40", "kind": "census", "dataset_id": "c7775e88-49bf-4ba2-a03b-93f00447c958", "which": "pbmc", "seed": 1, "n_donors": 40, "per_donor": 250, "balance": "COVID-19|normal", "keep_disease": ["COVID-19", "normal"], "disease": true, "source": "Stephenson et al. 2021, 20+20 donors"},
+    {"name": "lupus_40", "kind": "census", "dataset_id": "218acb0f-9f2f-4f76-b90b-15a4b7c7f629", "which": "lupus", "seed": 0, "n_donors": 40, "per_donor": 250, "balance": "systemic lupus erythematosus|normal", "keep_disease": ["systemic lupus erythematosus", "normal"], "disease": true, "source": "Perez et al. 2022"},
+    {"name": "crohn", "kind": "census", "dataset_id": "a37f857c-779f-464e-9310-3db43a1811e7", "which": "pbmc", "seed": 0, "n_donors": 28, "per_donor": 250, "balance_re": "Crohn disease;normal", "keep_disease": ["Crohn disease", "normal"], "disease": true, "case_label": "Crohn disease", "source": "Kong et al. 2023 TI immune; 20 cases and all eligible controls, paper uses 8 controls"},
+    {"name": "kidney_40", "kind": "census", "dataset_id": "0b75c598-0893-4216-afe8-5414cab7739d", "which": "pbmc", "seed": 0, "n_donors": 40, "per_donor": 250, "balance": "chronic kidney disease|normal", "keep_disease": ["chronic kidney disease", "normal"], "disease": true, "case_label": "chronic kidney disease", "source": "Lake et al. 2023 integrated kidney atlas"}
+  ]
+}

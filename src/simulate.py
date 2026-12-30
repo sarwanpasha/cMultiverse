@@ -12,6 +12,8 @@ ap.add_argument("--name", required=True); ap.add_argument("--depth_ratio", type=
 ap.add_argument("--seed", type=int, default=0); ap.add_argument("--n_cells", type=int, default=10000)
 ap.add_argument("--n_genes", type=int, default=6000); ap.add_argument("--n_markers", type=int, default=40)
 ap.add_argument("--n_batches", type=int, default=5); ap.add_argument("--theta", type=float, default=10.0)
+ap.add_argument("--case_control", action="store_true", help="assign donors to case/control and plant disease DE")
+ap.add_argument("--n_case", type=int, default=6); ap.add_argument("--n_ctrl", type=int, default=6)
 a = ap.parse_args()
 rng = np.random.default_rng(a.seed)
 
@@ -39,11 +41,30 @@ for t in range(T):
 P = base[None, :] * fc
 P /= P.sum(1, keepdims=True)
 
-be = np.exp(rng.normal(0, 0.2, (a.n_batches, G)))
 types = rng.choice(T, size=a.n_cells, p=abund)
-batch = rng.integers(0, a.n_batches, a.n_cells)
+if a.case_control:
+    n_don = a.n_case + a.n_ctrl
+    donor = rng.integers(0, n_don, a.n_cells)
+    batch = donor
+    a.n_batches = n_don
+else:
+    donor = None
+be = np.exp(rng.normal(0, 0.2, (a.n_batches, G)))
+if a.case_control:
+    disease = np.where(donor < a.n_case, "disease", "normal")
+    # plant a donor-level disease shift on the first 8 genes of type 0 and type 1
+    de_genes = np.arange(min(8, G))
+else:
+    batch = rng.integers(0, a.n_batches, a.n_cells)
+    donor = batch
+    disease = np.array(["sim"] * a.n_cells)
+    de_genes = np.array([], dtype=int)
 L = np.exp(rng.normal(np.log(3000), 0.45, a.n_cells)) * depth_mult[types]
 mu = L[:, None] * P[types] * be[batch]
+if a.case_control:
+    shift = np.ones(G)
+    shift[de_genes] = 3.0
+    mu = mu * np.where((disease == "disease")[:, None], shift[None, :], 1.0)
 mu = mu / (P[types] * be[batch]).sum(1, keepdims=True) * 1.0
 lam = rng.gamma(a.theta, mu / a.theta)
 X = sp.csr_matrix(rng.poisson(lam).astype(np.float32))
@@ -52,8 +73,8 @@ genes = np.array([f"G{g}" for g in range(G)])
 X = X[:, keep_g]; genes = genes[keep_g]
 
 o = pd.DataFrame(index=[f"c{i}" for i in range(a.n_cells)])
-o["cell_type"] = [f"T{t}" for t in types]; o["batch"] = [f"B{b}" for b in batch]
-o["disease"] = "sim"; o["assay"] = "sim"
+o["cell_type"] = [f"T{t}" for t in types]; o["batch"] = [f"D{b}" for b in donor]
+o["disease"] = list(disease); o["assay"] = "sim"
 o["total_counts"] = np.asarray(X.sum(1)).ravel(); o["pct_mt"] = 0.0
 o["true_depth_mult"] = depth_mult[types]
 d = dataset_dir(a.name); os.makedirs(d, exist_ok=True)
@@ -64,7 +85,8 @@ mk = pd.DataFrame(marker_rows, columns=["gene", "cell_type", "fold_change", "bas
 mk = mk[mk.gene.isin(set(genes))]
 mk.to_csv(os.path.join(d, "true_markers.csv"), index=False)
 meta = dict(source="simulation", depth_ratio=a.depth_ratio, seed=a.seed, n_cells=int(X.shape[0]),
-            n_genes=int(X.shape[1]), n_batches=a.n_batches, abundances=abund.tolist(),
-            depth_mult=depth_mult.tolist(), theta=a.theta)
+            n_genes=int(X.shape[1]), n_batches=int(pd.Series(o["batch"]).nunique()), abundances=abund.tolist(),
+            depth_mult=depth_mult.tolist(), theta=a.theta, case_control=bool(a.case_control),
+            planted_de_genes=[f"G{g}" for g in de_genes])
 json.dump(meta, open(os.path.join(d, "meta.json"), "w"), indent=1)
 print(json.dumps(meta, indent=1)); print(o.groupby("cell_type").total_counts.median())

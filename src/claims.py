@@ -105,8 +105,10 @@ for p in range(P):
     if p % 100 == 0: print("pipeline", p, "/", P, flush=True)
 
 out_dir = os.path.join(rdir, a.lattice_dir.replace("lattice", "claims")); os.makedirs(out_dir, exist_ok=True)
+cluster = lat["cluster"] if "cluster" in lat.files else np.array(["leiden"] * P)
 np.savez_compressed(os.path.join(out_dir, f"claims_{a.task:03d}.npz"),
     nhvg=lat["nhvg"], norm=lat["norm"], ncomp=lat["ncomp"], batch=lat["batch"], k=lat["k"], res=lat["res"],
+    cluster=cluster,
     n_clusters=ncl, ari=ari, nmi=nmi, jaccard=jac, marker_auc=mauc, disc_prec=dprec,
     set_names=np.array(set_names), set_sizes=set_sizes, pair_gene=np.array([g for g, _ in pairs]),
     pair_set=np.array([s for _, s in pairs]), pair_truth=np.array(truth, dtype=np.float32), vnorms=np.array(NORMS),

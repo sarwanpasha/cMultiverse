@@ -11,12 +11,13 @@ import argparse, os, sys, glob
 import numpy as np, pandas as pd
 from scipy.stats import beta
 sys.path.insert(0, os.path.dirname(__file__))
-from common import RES, FACTORS
+from common import RES, FACTORS, factor_array, REF_CLUSTER, REF_DE
 
 ap = argparse.ArgumentParser(); ap.add_argument("--kind", required=True, choices=["marker", "disease"])
 ap.add_argument("--names", required=True); ap.add_argument("--alpha", type=float, default=0.05)
 ap.add_argument("--T", type=int, default=1024); ap.add_argument("--reps", type=int, default=20); ap.add_argument("--K", type=int, default=2000)
 ap.add_argument("--target", default="support", choices=["support", "direction"]); ap.add_argument("--ref", default="default")
+ap.add_argument("--smoke", action="store_true")
 a = ap.parse_args(); rng = np.random.default_rng(0); LA = np.log(2 / a.alpha)
 STRATA = {"nb": ["norm", "batch"], "br": ["batch", "res"], "nbr": ["norm", "batch", "res"], "n": ["norm"], "b": ["batch"], "r": ["res"]}
 SEB = ["n", "b", "r", "nb", "br"]
@@ -32,14 +33,21 @@ def load_marker(name):
 def load_disease(name):
     SUF = "" if a.ref == "default" else "_" + a.ref
     rdir = os.path.join(RES, name)
-    cl = pd.read_csv(os.path.join(rdir, "cond_summary" + SUF, "de_claims.csv.gz"))
+    summary = "cond_summary_smoke" if a.smoke else "cond_summary"
+    cond = "cond_smoke" if a.smoke else "cond"
+    cl = pd.read_csv(os.path.join(rdir, summary + SUF, "de_claims.csv.gz"))
     if len(cl) > a.K: cl = cl.sample(n=a.K, random_state=0)
-    Z = [np.load(f, allow_pickle=True) for f in sorted(glob.glob(os.path.join(rdir, "cond" + SUF, "cond_*.npz")))]
+    Z = [np.load(f, allow_pickle=True) for f in sorted(glob.glob(os.path.join(rdir, cond + SUF, "cond_*.npz")))]
     genes = list(Z[0]["genes"].astype(str)); clusters = list(Z[0]["clusters"])
     ci = np.array([clusters.index(c) for c in cl.cluster]); gi = np.array([genes.index(g) for g in cl.gene]); sg = cl.direction.values
     if a.target == "support": X = np.concatenate([z["sig"][:, ci, gi] == sg[None, :] for z in Z])
     else: X = np.concatenate([np.sign(np.nan_to_num(z["t"][:, ci, gi].astype(np.float32))) == sg[None, :] for z in Z])
-    pp = pd.DataFrame({f: np.concatenate([z[f] for z in Z]) for f in FACTORS})
+    cols = list(FACTORS)
+    pp = pd.DataFrame({f: np.concatenate([z[f] for z in Z]) for f in cols})
+    clus = np.concatenate([factor_array(z, "cluster", len(z["nhvg"]), REF_CLUSTER) for z in Z])
+    de = np.concatenate([factor_array(z, "de_method", len(z["nhvg"]), REF_DE) for z in Z])
+    if len(set(clus.astype(str))) > 1: pp["cluster"] = clus
+    if len(set(de.astype(str))) > 1: pp["de_method"] = de
     return X, pp
 
 def classify(L, U):
@@ -104,6 +112,8 @@ for name in a.names.split(","):
     P, K = X.shape; s = X.mean(0); tc = true_class(s); Vx = s * (1 - s)
     SD = {}
     for nm, fs in STRATA.items():
+        fs = [f for f in fs if f in pp.columns]
+        if not fs: continue
         lab = pp[fs].astype(str).agg("|".join, axis=1).values
         lb, iv = np.unique(lab, return_inverse=True); wh = np.bincount(iv, minlength=len(lb)) / P
         cmh = np.stack([X[iv == j].mean(0) for j in range(len(lb))])

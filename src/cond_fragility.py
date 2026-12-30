@@ -28,8 +28,11 @@ for name in a.names.split(","):
     genes = list(Z[0]["genes"].astype(str)); clusters = list(Z[0]["clusters"])
     ci = np.array([clusters.index(c) for c in cl.cluster]); gi = np.array([genes.index(g) for g in cl.gene]); sgn = cl.direction.values
     rb = "harmony" if meta.get("n_batches", 1) > 1 else "none"
+    if "cluster" not in D.columns: D["cluster"] = "leiden"
+    if "de_method" not in D.columns: D["de_method"] = "welch"
     def row(norm, b, k, r, nc=30, nh=2000):
         m = (D.nhvg == nh) & (D.norm == norm) & (D.ncomp == nc) & (D.batch == b) & (D.k == k) & np.isclose(D.res.astype(float), r)
+        m &= D.cluster.astype(str).eq("leiden") & D.de_method.astype(str).eq("welch")
         return int(np.where(m)[0][0])
     rn = "pearson" if a.ref == "pearson" else "log1p_cp10k"; kk, rr = (30, 1.2) if a.ref == "alt_k30r12" else (15, 0.8)
     iref = row(rn, rb, kk, rr)

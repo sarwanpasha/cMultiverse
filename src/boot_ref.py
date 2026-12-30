@@ -36,8 +36,10 @@ for f in sorted(glob.glob(os.path.join(rdir, "lattice", "task_*.npz"))):
     if int(t["nhvg"][0]) == 2000 and str(t["norm"][0]) == rnorm: tref = dict(t); break
 rb = "harmony" if meta.get("n_batches", 1) > 1 else "none"
 kk, rr = (30, 1.2) if a.ref == "alt_k30r12" else (15, 0.8)
-m = (tref["ncomp"] == 30) & (tref["batch"] == rb) & (tref["k"] == kk) & np.isclose(tref["res"].astype(float), rr)
-lab_pipe = tref["labels"][np.where(m)[0][0], 0].astype(int)
+    m = (tref["ncomp"] == 30) & (tref["batch"] == rb) & (tref["k"] == kk) & np.isclose(tref["res"].astype(float), rr)
+    if "cluster" in tref:
+        m &= np.asarray(tref["cluster"]).astype(str) == "leiden"
+    lab_pipe = tref["labels"][np.where(m)[0][0], 0].astype(int)
 if a.ref == "author":
     refpop = pd.Categorical(obs.cell_type.astype(str)).codes.astype(int)
 else:
