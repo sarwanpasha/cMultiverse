@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import numpy as np
@@ -230,6 +231,37 @@ def _r_edger_available():
 
 
 _EDGER_R = None
+_EDGER_BACKEND = None
+_EDGER_WARNED = False
+
+
+def edger_backend():
+    """Return the edgeR backend selected for this process: bioconductor, python_ql, or None."""
+    return _EDGER_BACKEND
+
+
+def select_edger_backend():
+    """Choose the edgeR backend once and record it, even if no population is tested."""
+    global _EDGER_R, _EDGER_BACKEND
+    if _EDGER_BACKEND is not None:
+        return _EDGER_BACKEND
+    if _EDGER_R is None:
+        _EDGER_R = _r_edger_available()
+    if _EDGER_R:
+        _EDGER_BACKEND = "bioconductor"
+    else:
+        _warn_edger_fallback("Rscript or library(edgeR) not available")
+    return _EDGER_BACKEND
+
+
+def _warn_edger_fallback(reason):
+    global _EDGER_WARNED, _EDGER_BACKEND
+    _EDGER_BACKEND = "python_ql"
+    if not _EDGER_WARNED:
+        print("WARNING: Bioconductor edgeR is unavailable or failed (" + reason +
+              "); using the Python edgeR-style quasi-likelihood fallback.",
+              file=sys.stderr, flush=True)
+        _EDGER_WARNED = True
 
 
 def edger_r_ql(counts, case, ctrl):
@@ -259,14 +291,19 @@ def edger_r_ql(counts, case, ctrl):
 
 
 def edger_ql(counts, case, ctrl):
-    global _EDGER_R
+    global _EDGER_R, _EDGER_BACKEND
     if _EDGER_R is None:
         _EDGER_R = _r_edger_available()
+        if not _EDGER_R:
+            _warn_edger_fallback("Rscript or library(edgeR) not available")
     if _EDGER_R:
         try:
-            return edger_r_ql(counts, case, ctrl)
-        except Exception:
-            pass
+            out = edger_r_ql(counts, case, ctrl)
+            _EDGER_BACKEND = "bioconductor"
+            return out
+        except Exception as exc:
+            _EDGER_R = False
+            _warn_edger_fallback(str(exc).splitlines()[-1] if str(exc) else "edgeR call failed")
     return edger_python_ql(counts, case, ctrl)
 
 

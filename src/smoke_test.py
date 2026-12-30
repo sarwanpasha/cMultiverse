@@ -88,6 +88,10 @@ def main():
     assert "cluster" in report["anova_factors"], report["anova_factors"]
     assert "de_method" in report["cond_anova_factors"] or "cluster" in report["cond_anova_factors"], report
     assert report["cond_rows_task0"] == report["lattice_pipelines_task0"] * len(methods)
+    backend_path = os.path.join(res, "cond_smoke", "edger_backend_000.json")
+    backend = json.load(open(backend_path))
+    report["edger_backend"] = backend["edger_backend"]
+    assert backend["edger_backend"] in ("bioconductor", "python_ql"), backend
     out = os.path.join(res, "smoke_report.json")
     json.dump(report, open(out, "w"), indent=1)
     print(json.dumps(report, indent=1))

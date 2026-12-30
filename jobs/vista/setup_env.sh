@@ -2,8 +2,10 @@
 # Create an aarch64 Python environment for TACC Vista (Grace / gg).
 # Run on a login node or, preferably, a compute node:
 #   bash jobs/vista/setup_env.sh
-# Optional R/edgeR:
-#   INSTALL_R_EDGER=1 bash jobs/vista/setup_env.sh
+# R/edgeR are installed in a separate prefix, $SCM_RENV, because they do not
+# solve into the Python environment on aarch64:
+#   bash jobs/vista/setup_env.sh
+#   INSTALL_R_EDGER=0 bash jobs/vista/setup_env.sh   # Python only
 set -eo pipefail
 
 ARCH=$(uname -m)
@@ -15,6 +17,7 @@ fi
 SCRATCH_DIR="${SCRATCH:-/scratch/11592/sali4}"
 WORK_DIR="${WORK:-/work}"
 ENV_PREFIX="${SCM_ENV:-$SCRATCH_DIR/scmultiverse-env}"
+RENV_PREFIX="${SCM_RENV:-$SCRATCH_DIR/scmultiverse-renv}"
 MAMBA_ROOT="${MAMBA_ROOT:-$SCRATCH_DIR/miniforge3}"
 REPO_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 
@@ -43,11 +46,16 @@ conda install -y -c conda-forge -c bioconda \
 
 python -c "import scanpy, pydeseq2, anndata; print('python stack ok', scanpy.__version__)"
 
-if [ "${INSTALL_R_EDGER:-0}" = "1" ]; then
-  echo "Installing R and Bioconductor edgeR (linux-aarch64 builds are on bioconda)."
+if [ "${INSTALL_R_EDGER:-1}" = "1" ]; then
+  echo "Installing R and Bioconductor edgeR into a separate env: $RENV_PREFIX"
+  echo "They are not solved into the Python env; aarch64 solves hit libcurl/libdeflate/krb5 conflicts."
   echo "MAST and rpy2 are intentionally skipped: edgeR is called through Rscript."
-  conda install -y -c conda-forge -c bioconda r-base bioconductor-edger
-  Rscript -e "library(edgeR); cat('edgeR', as.character(packageVersion('edgeR')), '\n')"
+  if [ ! -x "$RENV_PREFIX/bin/Rscript" ]; then
+    conda create -y -p "$RENV_PREFIX" -c conda-forge -c bioconda r-base bioconductor-edger
+  else
+    conda install -y -p "$RENV_PREFIX" -c conda-forge -c bioconda r-base bioconductor-edger
+  fi
+  "$RENV_PREFIX/bin/Rscript" -e "library(edgeR); cat('edgeR', as.character(packageVersion('edgeR')), '\n')"
 else
   echo "R/edgeR not installed. Disease claims will use the Python edgeR-style QL fallback."
   echo "Re-run with INSTALL_R_EDGER=1 to use Bioconductor edgeR."
@@ -56,6 +64,9 @@ fi
 # Keep a durable copy of the environment spec; do not put the live env on $WORK (Lustre file-count limits).
 mkdir -p "$WORK_DIR/scMultiverse"
 echo "$ENV_PREFIX" > "$WORK_DIR/scMultiverse/env_prefix.txt"
-echo "Environment ready: $ENV_PREFIX"
+echo "$RENV_PREFIX" > "$WORK_DIR/scMultiverse/renv_prefix.txt"
+echo "Python environment ready: $ENV_PREFIX"
+echo "R environment: $RENV_PREFIX"
 echo "Repo: $REPO_ROOT"
 echo "Activate with: source $MAMBA_ROOT/etc/profile.d/conda.sh && conda activate $ENV_PREFIX"
+echo "Prefix environments may have no bin/activate; jobs/vista/env.sh uses conda.sh."

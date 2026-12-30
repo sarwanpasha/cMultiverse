@@ -10,7 +10,7 @@ import argparse, os, sys, json, glob, hashlib
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
 from common import RES, load_counts, parse_csv_list, DE_METHODS_DEFAULT, factor_array
-from de_methods import welch, bh, run_de
+from de_methods import welch, bh, run_de, edger_backend, select_edger_backend
 
 ap = argparse.ArgumentParser(); ap.add_argument("--name", required=True); ap.add_argument("--task", type=int, required=True)
 ap.add_argument("--n_genes", type=int, default=100000); ap.add_argument("--ref", default="default")
@@ -21,6 +21,8 @@ ap.add_argument("--de_methods", default="welch", help="comma-separated: welch,de
 ap.add_argument("--fdr", type=float, default=0.1)
 a = ap.parse_args()
 methods = parse_csv_list(a.de_methods, DE_METHODS_DEFAULT)
+if "edger" in methods:
+    select_edger_backend()
 rdir = os.path.join(RES, a.name)
 X, obs, genes, meta = load_counts(a.name)
 pz = np.load(os.path.join(rdir, "values", "panel.npz"), allow_pickle=True)
@@ -145,5 +147,9 @@ np.savez_compressed(os.path.join(od, f"cond_{a.task:03d}.npz"), t=np.stack(Ts), 
     batch=np.array(factor_rows["batch"]), k=np.array(factor_rows["k"]), res=np.array(factor_rows["res"]),
     cluster=np.array(rows_cluster), de_method=np.array(rows_de),
     genes=gnames, clusters=np.array(C),
-    cluster_label=np.array([pd.Series(obs.cell_type.values[lab_ref == c]).value_counts().index[0] for c in C]))
-print("done", a.task, "donors case/control", int(cov.sum()), int(hea.sum()), "methods", methods)
+    cluster_label=np.array([pd.Series(obs.cell_type.values[lab_ref == c]).value_counts().index[0] for c in C]),
+    edger_backend=np.array(edger_backend() or ("not_used" if "edger" not in methods else "unknown")))
+backend = edger_backend() or ("not_used" if "edger" not in methods else "unknown")
+with open(os.path.join(od, f"edger_backend_{a.task:03d}.json"), "w") as fh:
+    json.dump({"task": a.task, "edger_backend": backend, "methods": methods}, fh)
+print("done", a.task, "donors case/control", int(cov.sum()), int(hea.sum()), "methods", methods, "edger_backend", backend)

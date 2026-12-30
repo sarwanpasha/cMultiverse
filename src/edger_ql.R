@@ -1,6 +1,7 @@
 #!/usr/bin/env Rscript
 # edgeR quasi-likelihood test for one donor-level pseudobulk matrix.
 # args: counts.csv (genes x samples, no header), group.csv (case/ctrl), out.csv
+suppressPackageStartupMessages(library(edgeR))
 args <- commandArgs(trailingOnly = TRUE)
 counts <- as.matrix(read.csv(args[[1]], header = FALSE, check.names = FALSE))
 group <- factor(read.csv(args[[2]], header = FALSE)[[1]], levels = c("ctrl", "case"))

@@ -10,8 +10,8 @@ import numpy as np
 import scipy.sparse as sp
 
 ROOT = os.environ.get("SCMULTIVERSE_ROOT", os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-DATA = os.path.join(ROOT, "data")
-RES = os.path.join(ROOT, "results")
+DATA = os.environ.get("SCM_DATA", os.path.join(ROOT, "data"))
+RES = os.environ.get("SCM_RESULTS", os.path.join(ROOT, "results"))
 
 NORMS = ["log1p_cp10k", "log1p_median", "acosh_vst", "log1p_poscounts", "pearson"]
 NORM_CLASS = {"log1p_cp10k": "L", "log1p_median": "L", "acosh_vst": "L",

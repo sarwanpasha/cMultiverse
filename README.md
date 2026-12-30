@@ -12,9 +12,11 @@ Vista setup (Miniforge aarch64, conda environment on `$SCRATCH`):
 
 ```bash
 bash jobs/vista/setup_env.sh
-# optional Bioconductor edgeR:
-INSTALL_R_EDGER=1 bash jobs/vista/setup_env.sh
+# Python only:
+INSTALL_R_EDGER=0 bash jobs/vista/setup_env.sh
 ```
+
+The Python prefix is `$SCRATCH/scmultiverse-env`. Prefix environments may have no `bin/activate`; `jobs/vista/env.sh` activates them with `$SCRATCH/miniforge3/etc/profile.d/conda.sh`. R and edgeR are installed separately in `$SCRATCH/scmultiverse-renv` because they do not solve into the Python environment on aarch64.
 
 Local setup:
 
@@ -29,6 +31,9 @@ Set the working directory (inputs go to `data/`, outputs to `results/`):
 
 ```bash
 export SCMULTIVERSE_ROOT=$PWD
+# optional overrides; defaults are $SCMULTIVERSE_ROOT/data and $SCMULTIVERSE_ROOT/results
+# export SCM_DATA=/path/to/data
+# export SCM_RESULTS=/path/to/results
 ```
 
 On Vista, durable data and results belong on `$WORK/scMultiverse`. `$SCRATCH` (`/scratch/11592/sali4` for this allocation path) is appropriate for the conda environment and temporary files, but files unused for about 10 days can be purged. `$WORK` is the Lustre filesystem and should not hold the live conda environment.
@@ -121,6 +126,8 @@ After `jobs/vista/setup_env.sh` and with the repository on `$WORK/scMultiverse`:
 export SCMULTIVERSE_ROOT=$WORK/scMultiverse
 export ALLOCATION=<Vista project code>   # only if you have more than one project
 bash jobs/vista/submit_study.sh
+# resume selected datasets against an existing prep job:
+# PREP_JOB=<id> DATASETS="crohn kidney_40" bash jobs/vista/submit_study.sh
 ```
 
 One dataset can also be run directly:
