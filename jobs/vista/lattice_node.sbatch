@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH -J scm_lattice
+#SBATCH -J multiverse_lattice
 #SBATCH -p gg
 #SBATCH -N 1
 #SBATCH -n 1

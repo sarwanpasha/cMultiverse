@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH -J scm_cond
+#SBATCH -J multiverse_cond
 #SBATCH -p gg
 #SBATCH -N 1
 #SBATCH -n 1

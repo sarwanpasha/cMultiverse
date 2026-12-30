@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH -J scm_dataset
+#SBATCH -J multiverse_dataset
 #SBATCH -p gg
 #SBATCH -N 1
 #SBATCH -n 1

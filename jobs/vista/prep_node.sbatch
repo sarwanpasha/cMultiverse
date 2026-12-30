@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH -J scm_prep
+#SBATCH -J multiverse_prep
 #SBATCH -p gg
 #SBATCH -N 1
 #SBATCH -n 1

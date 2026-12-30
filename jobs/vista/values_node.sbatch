@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH -J scm_values
+#SBATCH -J multiverse_values
 #SBATCH -p gg
 #SBATCH -N 1
 #SBATCH -n 1

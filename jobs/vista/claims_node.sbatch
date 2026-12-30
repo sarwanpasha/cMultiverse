@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH -J scm_claims
+#SBATCH -J multiverse_claims
 #SBATCH -p gg
 #SBATCH -N 1
 #SBATCH -n 1

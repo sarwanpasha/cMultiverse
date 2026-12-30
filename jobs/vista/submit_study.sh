@@ -77,7 +77,7 @@ for name in "${SELECTED[@]}"; do
   [ -z "$name" ] && continue
   kind=$(kind_of "$name")
   set +e
-  out=$(sbatch --parsable "${ALLOC_ARGS[@]}" "${dep_args[@]}" \
+  out=$(sbatch --parsable -J "multiverse_${name}" "${ALLOC_ARGS[@]}" "${dep_args[@]}" \
         jobs/vista/dataset_node.sbatch "$name" "$kind" 2>&1)
   rc=$?
   set -e
